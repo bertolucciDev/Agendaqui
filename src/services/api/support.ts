@@ -106,8 +106,34 @@ export const supportApi = {
     const { data } = await apiClient.get<SupportMessage[]>(`${scope === 'help' ? 'help' : 'support'}/tickets/${ticketId}/messages`)
     return data
   },
-  sendMessage: async (ticketId: string, scope: 'help' | 'support', body: string): Promise<SupportMessage> => {
-    const { data } = await apiClient.post<SupportMessage>(`${scope === 'help' ? 'help' : 'support'}/tickets/${ticketId}/messages`, { body })
+  sendMessage: async (
+    ticketId: string,
+    scope: 'help' | 'support',
+    body: string,
+    files: File[] = [],
+  ): Promise<SupportMessage> => {
+    const endpoint = `${scope === 'help' ? 'help' : 'support'}/tickets/${ticketId}/messages`
+    if (files.length === 0) {
+      const { data } = await apiClient.post<SupportMessage>(endpoint, { body })
+      return data
+    }
+    const formData = new FormData()
+    formData.append('body', body)
+    files.forEach((file) => formData.append('attachments', file))
+    const { data } = await apiClient.post<SupportMessage>(endpoint, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return data
+  },
+  downloadAttachment: async (
+    ticketId: string,
+    scope: 'help' | 'support',
+    attachmentId: string,
+  ): Promise<Blob> => {
+    const { data } = await apiClient.get<Blob>(
+      `${scope === 'help' ? 'help' : 'support'}/tickets/${ticketId}/attachments/${attachmentId}`,
+      { responseType: 'blob' },
+    )
     return data
   },
   listAiKnowledgeQuestions: async (): Promise<SupportAiKnowledge[]> => {

@@ -12,6 +12,7 @@ import { notify } from '@/lib/notify'
 import {
   SUPPORT_TICKET_CATEGORIES,
   SUPPORT_TICKET_PRIORITIES,
+  type SupportRankingEntry,
   type SupportTicket,
   type SupportTicketCategory,
   type SupportTicketPriority,
@@ -98,15 +99,15 @@ export default function SupportDashboardPage() {
         <PageTitle>Central de suporte</PageTitle>
       </PageHeader>
 
-      <PageContent className="mx-auto w-full max-w-4xl space-y-6">
-        <section className="space-y-4">
-          <div>
+      <PageContent className="h-[calc(100dvh-3.5rem)] max-w-none overflow-hidden p-4 xl:p-5">
+        <div className="flex h-full min-h-0 flex-col gap-3">
+          <div className="shrink-0">
             <h2 className="text-lg font-semibold text-foreground">Chamados</h2>
             <p className="mt-1 text-sm text-muted-foreground">Solicitações abertas por clientes, profissionais e responsáveis por negócios.</p>
           </div>
-          {queue.isError ? <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">Não foi possível carregar os chamados.</p> : null}
+          {queue.isError ? <p role="alert" className="shrink-0 rounded-xl border border-destructive/30 p-4 text-sm text-destructive">Não foi possível carregar os chamados.</p> : null}
           {queue.data ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
               <TicketCount label="Total" count={queue.data.counts.total} />
               <TicketCount label="Aguardando" count={queue.data.counts.OPEN} />
               <TicketCount label="Em atendimento" count={queue.data.counts.IN_PROGRESS} />
@@ -114,96 +115,92 @@ export default function SupportDashboardPage() {
               <TicketCount label="Encerrados" count={queue.data.counts.CLOSED} />
             </div>
           ) : null}
-          <div className="grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="space-y-1 text-xs text-muted-foreground">
-              <span>Chamados</span>
-              <select value={filters.archiveStatus} onChange={(event) => updateFilter('archiveStatus', event.target.value as QueueFilters['archiveStatus'])} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-                <option value="ACTIVE">Ativos</option>
-                <option value="ARCHIVED">Arquivados</option>
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
-              <span>Status</span>
-              <select value={filters.status ?? ''} onChange={(event) => updateFilter('status', (event.target.value || undefined) as SupportTicketStatus | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-                <option value="">Todos</option>
-                <option value="OPEN">Aguardando</option>
-                <option value="IN_PROGRESS">Em atendimento</option>
-                <option value="RESOLVED">Resolvidos</option>
-                <option value="CLOSED">Encerrados</option>
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
-              <span>Categoria</span>
-              <select value={filters.category ?? ''} onChange={(event) => updateFilter('category', (event.target.value || undefined) as SupportTicketCategory | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-                <option value="">Todas</option>
-                {SUPPORT_TICKET_CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
-              <span>Prioridade</span>
-              <select value={filters.priority ?? ''} onChange={(event) => updateFilter('priority', (event.target.value || undefined) as SupportTicketPriority | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-                <option value="">Todas</option>
-                {SUPPORT_TICKET_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
-              <span>Responsável</span>
-              <select value={filters.assignee ?? ''} onChange={(event) => updateFilter('assignee', event.target.value || undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-                <option value="">Todos</option>
-                <option value="mine">Meus chamados</option>
-                <option value="unassigned">Sem responsável</option>
-                {queue.data?.supportAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {queue.data ? (
-            <section aria-labelledby="support-ranking-title" className="rounded-xl border border-border bg-surface p-5">
-              <div className="mb-4">
-                <h3 id="support-ranking-title" className="text-base font-semibold text-foreground">Ranking do suporte</h3>
-                <p className="mt-1 text-sm text-muted-foreground">Média das avaliações recebidas pelos atendentes.</p>
-              </div>
-              {queue.data.ranking.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">O ranking aparecerá quando os clientes enviarem avaliações.</p>
-              ) : (
-                <ol className="space-y-2">
-                  {queue.data.ranking.map((item, index) => (
-                    <li key={item.supportUserId} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-                      <span className="w-7 text-center text-sm font-semibold text-muted-foreground">#{index + 1}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{item.name}</span>
-                      <span className="inline-flex items-center gap-1 text-sm font-semibold text-foreground">
-                        <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> {item.average.toFixed(1)}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{item.total} {item.total === 1 ? 'avaliação' : 'avaliações'}</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          ) : null}
-          {queue.isPending ? <p className="text-sm text-muted-foreground">Carregando fila…</p> : null}
-          {queue.data?.tickets.length === 0 ? <p className="rounded-xl border border-border bg-surface p-5 text-sm text-muted-foreground">{queue.data.counts.total === 0 ? (filters.archiveStatus === 'ARCHIVED' ? 'Nenhum chamado arquivado.' : 'Nenhum chamado foi aberto ainda.') : 'Nenhum chamado corresponde a esses filtros.'}</p> : null}
-          <div className="space-y-2">
-            {queue.data?.tickets.map((ticket) => (
-              <QueueTicket
-                key={ticket.id}
-                ticket={ticket}
-                onOpen={() => openTicket(ticket.id)}
-                onArchive={() => archiveMutation.mutate({ ticketId: ticket.id, archived: Boolean(ticket.archivedAt) })}
-                archivePending={archiveMutation.isPending && archiveMutation.variables?.ticketId === ticket.id}
-              />
-            ))}
-          </div>
-          {queue.data && queue.data.total > 0 ? (
-            <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>{queue.data.total} chamado(s) • Página {page} de {Math.max(1, Math.ceil(queue.data.total / PAGE_SIZE))}</span>
-              <div className="flex gap-2">
-                <button type="button" className="btn btn-outline px-3 py-1.5 disabled:opacity-50" disabled={page <= 1 || queue.isFetching} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</button>
-                <button type="button" className="btn btn-outline px-3 py-1.5 disabled:opacity-50" disabled={page >= Math.ceil(queue.data.total / PAGE_SIZE) || queue.isFetching} onClick={() => setPage((current) => current + 1)}>Próxima</button>
-              </div>
-            </div>
-          ) : null}
-        </section>
 
+          {queue.data ? (
+            <details className="shrink-0 rounded-xl border border-border bg-surface p-3 2xl:hidden">
+              <summary className="cursor-pointer text-sm font-semibold text-foreground">Ranking do suporte</summary>
+              <RankingList ranking={queue.data.ranking} />
+            </details>
+          ) : null}
+
+          <div className="grid min-h-0 flex-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <section className="flex min-h-0 flex-col gap-3">
+              <div className="grid shrink-0 gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span>Chamados</span>
+                  <select value={filters.archiveStatus} onChange={(event) => updateFilter('archiveStatus', event.target.value as QueueFilters['archiveStatus'])} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                    <option value="ACTIVE">Ativos</option>
+                    <option value="ARCHIVED">Arquivados</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span>Status</span>
+                  <select value={filters.status ?? ''} onChange={(event) => updateFilter('status', (event.target.value || undefined) as SupportTicketStatus | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                    <option value="">Todos</option>
+                    <option value="OPEN">Aguardando</option>
+                    <option value="IN_PROGRESS">Em atendimento</option>
+                    <option value="RESOLVED">Resolvidos</option>
+                    <option value="CLOSED">Encerrados</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span>Categoria</span>
+                  <select value={filters.category ?? ''} onChange={(event) => updateFilter('category', (event.target.value || undefined) as SupportTicketCategory | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                    <option value="">Todas</option>
+                    {SUPPORT_TICKET_CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span>Prioridade</span>
+                  <select value={filters.priority ?? ''} onChange={(event) => updateFilter('priority', (event.target.value || undefined) as SupportTicketPriority | undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                    <option value="">Todas</option>
+                    {SUPPORT_TICKET_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-muted-foreground">
+                  <span>Responsável</span>
+                  <select value={filters.assignee ?? ''} onChange={(event) => updateFilter('assignee', event.target.value || undefined)} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                    <option value="">Todos</option>
+                    <option value="mine">Meus chamados</option>
+                    <option value="unassigned">Sem responsável</option>
+                    {queue.data?.supportAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+                  </select>
+                </label>
+              </div>
+
+              {queue.isPending ? <p className="shrink-0 text-sm text-muted-foreground">Carregando fila…</p> : null}
+              {queue.data?.tickets.length === 0 ? <p className="shrink-0 rounded-xl border border-border bg-surface p-5 text-sm text-muted-foreground">{queue.data.counts.total === 0 ? (filters.archiveStatus === 'ARCHIVED' ? 'Nenhum chamado arquivado.' : 'Nenhum chamado foi aberto ainda.') : 'Nenhum chamado corresponde a esses filtros.'}</p> : null}
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {queue.data?.tickets.map((ticket) => (
+                  <QueueTicket
+                    key={ticket.id}
+                    ticket={ticket}
+                    onOpen={() => openTicket(ticket.id)}
+                    onArchive={() => archiveMutation.mutate({ ticketId: ticket.id, archived: Boolean(ticket.archivedAt) })}
+                    archivePending={archiveMutation.isPending && archiveMutation.variables?.ticketId === ticket.id}
+                  />
+                ))}
+              </div>
+              {queue.data && queue.data.total > 0 ? (
+                <div className="flex shrink-0 items-center justify-between gap-3 text-sm text-muted-foreground">
+                  <span>{queue.data.total} chamado(s) · Página {page} de {Math.max(1, Math.ceil(queue.data.total / PAGE_SIZE))}</span>
+                  <div className="flex gap-2">
+                    <button type="button" className="btn btn-outline px-3 py-1.5 disabled:opacity-50" disabled={page <= 1 || queue.isFetching} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</button>
+                    <button type="button" className="btn btn-outline px-3 py-1.5 disabled:opacity-50" disabled={page >= Math.ceil(queue.data.total / PAGE_SIZE) || queue.isFetching} onClick={() => setPage((current) => current + 1)}>Próxima</button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+
+            {queue.data ? (
+              <section aria-labelledby="support-ranking-title" className="hidden min-h-0 overflow-y-auto rounded-xl border border-border bg-surface p-4 2xl:block">
+                <h3 id="support-ranking-title" className="text-base font-semibold text-foreground">Ranking do suporte</h3>
+                <p className="mt-1 text-sm text-muted-foreground">Média das avaliações dos atendentes.</p>
+                <RankingList ranking={queue.data.ranking} />
+              </section>
+            ) : null}
+          </div>
+        </div>
       </PageContent>
       {activeTicketId ? (
         <TicketConversation scope="support" ticketId={activeTicketId} onClose={closeTicket} />
@@ -213,7 +210,28 @@ export default function SupportDashboardPage() {
 }
 
 function TicketCount({ label, count }: { label: string; count: number }) {
-  return <div className="rounded-xl border border-border bg-surface p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold text-foreground">{count}</p></div>
+  return <div className="rounded-xl border border-border bg-surface p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold text-foreground">{count}</p></div>
+}
+
+function RankingList({ ranking }: { ranking: SupportRankingEntry[] }) {
+  if (ranking.length === 0) {
+    return <p className="mt-3 rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">O ranking aparecerá após as primeiras avaliações.</p>
+  }
+
+  return (
+    <ol className="mt-3 space-y-2">
+      {ranking.map((item, index) => (
+        <li key={item.supportUserId} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
+          <span className="w-6 text-center text-sm font-semibold text-muted-foreground">#{index + 1}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{item.name}</span>
+          <span className="inline-flex items-center gap-1 text-sm font-semibold text-foreground">
+            <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> {item.average.toFixed(1)}
+          </span>
+          <span className="w-full pl-8 text-xs text-muted-foreground">{item.total} {item.total === 1 ? 'avaliação' : 'avaliações'}</span>
+        </li>
+      ))}
+    </ol>
+  )
 }
 
 function QueueTicket({

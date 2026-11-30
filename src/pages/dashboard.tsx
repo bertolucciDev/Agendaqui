@@ -5,11 +5,14 @@ import { MiniCalendar } from '@/components/dashboard/mini-calendar'
 import { Timeline } from '@/components/dashboard/timeline'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { appointmentsApi } from '@/services/api/appointments'
+import { locationsApi } from '@/services/api/locations'
+import { posApi } from '@/services/api/pos'
 import { staffApi } from '@/services/api/staff'
 import { useAuth } from '@/app/providers/auth'
 import { useActiveBusiness } from '@/app/hooks/use-active-business'
 import { useWorkspace } from '@/app/providers/workspace'
 import { PageHeader, PageTitle, PageContent } from '@/components/ui/page'
+import { getBusinessDateRange } from '@/lib/business-date'
 import ProfessionalDashboardPage from '@/pages/professional-dashboard'
 import ManagerDashboardPage from '@/pages/manager-dashboard'
 
@@ -22,10 +25,18 @@ export default function DashboardPage() {
 }
 
 function ManagementDashboardPage() {
-  const today = new Date().toISOString().split('T')[0]
   const { user } = useAuth()
   const { businessId, businesses, activeMode } = useActiveBusiness()
   const { activeMembership } = useWorkspace()
+
+  const locationsQuery = useQuery({
+    queryKey: ['business-locations', businessId],
+    queryFn: () => locationsApi.list(businessId!),
+    enabled: !!businessId,
+  })
+  const businessTimeZone = locationsQuery.data?.find((location) => location.isHeadquarter)?.timezone ?? 'UTC'
+  const businessDateRange = getBusinessDateRange(new Date(), businessTimeZone)
+  const today = businessDateRange.date
 
   const { data: employees = [] } = useQuery({
     queryKey: ['business-employees', activeMode, businessId],
@@ -43,7 +54,11 @@ function ManagementDashboardPage() {
   const currentRole = currentMembership?.role
   const currentMembershipId = currentMembership?.id
 
-  const { data: todayData } = useQuery({
+  const {
+    data: todayData,
+    isPending: appointmentsPending,
+    isError: appointmentsError,
+  } = useQuery({
     queryKey: ['appointments-today', activeMode, businessId, today],
     queryFn: () =>
       appointmentsApi.listBusiness(businessId!, {
@@ -51,14 +66,49 @@ function ManagementDashboardPage() {
         dateTo: today,
         limit: 100,
       }),
-    enabled: !!businessId,
+    enabled: !!businessId && locationsQuery.isSuccess,
+  })
+
+  const {
+    data: todaySales = [],
+    isPending: salesQueryPending,
+    isError: salesQueryError,
+  } = useQuery({
+    queryKey: ['pos-sales-today', activeMode, businessId, today],
+    queryFn: async () => {
+      const firstPage = await posApi.listSales(businessId!, {
+        dateFrom: businessDateRange.start.toISOString(),
+        dateTo: businessDateRange.end.toISOString(),
+        page: 1,
+        limit: 100,
+      })
+      const remainingPages = Math.ceil(firstPage.total / 100) - 1
+      const otherPages = await Promise.all(
+        Array.from({ length: remainingPages }, (_, index) =>
+          posApi.listSales(businessId!, {
+            dateFrom: businessDateRange.start.toISOString(),
+            dateTo: businessDateRange.end.toISOString(),
+            page: index + 2,
+            limit: 100,
+          })
+        )
+      )
+      return [...firstPage.data, ...otherPages.flatMap((page) => page.data)]
+    },
+    enabled: !!businessId && locationsQuery.isSuccess,
   })
 
   const todayAppointments = todayData?.data ?? []
   const todayCount = todayAppointments.length
+  const todaySalesError = locationsQuery.isError || salesQueryError || appointmentsError
+  const todaySalesPending = Boolean(businessId) && (
+    locationsQuery.isPending ||
+    (locationsQuery.isSuccess && (appointmentsPending || salesQueryPending))
+  )
   const todayRevenue = todayAppointments
     .filter((a) => a.status === 'COMPLETED' || a.status === 'CONFIRMED')
-    .reduce((sum, a) => sum + (a.service?.priceCents ?? 0), 0)
+    .reduce((sum, a) => sum + (a.priceCents ?? a.service?.priceCents ?? 0), 0)
+    + todaySales.reduce((sum, sale) => sum + sale.totalCents, 0)
   const uniqueClients = new Set(todayAppointments.map((a) => a.customerUserId)).size
 
   const appointmentDays = todayAppointments.map((a) => new Date(a.startsAt).getDate())
@@ -74,6 +124,7 @@ function ManagementDashboardPage() {
               day: 'numeric',
               month: 'long',
               year: 'numeric',
+              timeZone: businessTimeZone,
             })}
           </p>
         </div>
@@ -81,48 +132,6 @@ function ManagementDashboardPage() {
 
       <PageContent>
         <div className="animate-in space-y-5">
-          {/* Stats */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              icon={CalendarDays}
-              label="Agendamentos hoje"
-              value={String(todayCount)}
-              color="primary"
-            />
-            <StatCard
-              icon={DollarSign}
-              label="Faturamento do dia"
-              value={`R$ ${(todayRevenue / 100).toFixed(2).replace('.', ',')}`}
-              color="success"
-            />
-            <StatCard
-              icon={Users}
-              label="Clientes atendidos"
-              value={String(uniqueClients)}
-              color="accent"
-            />
-            <StatCard
-              icon={Building2}
-              label="Negócios ativos"
-              value={String(businesses.length)}
-              color="warning"
-            />
-          </div>
-
-          {/* Calendar + Timeline */}
-          <div className="grid gap-5 lg:grid-cols-3">
-            <div className="lg:col-span-1">
-              <MiniCalendar appointmentDays={appointmentDays} />
-            </div>
-            <div className="lg:col-span-2">
-              <Timeline
-                appointments={todayAppointments}
-                role={currentRole}
-                membershipId={currentMembershipId}
-              />
-            </div>
-          </div>
-
           {/* Quick Actions */}
           <div className="card p-5">
               <h2 className="text-sm font-semibold text-foreground mb-4 font-display">Ações rápidas</h2>
@@ -153,6 +162,56 @@ function ManagementDashboardPage() {
               />
             </div>
           </div>
+
+          {/* Stats */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              icon={CalendarDays}
+              label="Agendamentos hoje"
+              value={String(todayCount)}
+              color="primary"
+            />
+            <StatCard
+              icon={DollarSign}
+              label={todaySalesError ? 'Erro ao carregar faturamento' : !businessId ? 'Selecione um negocio' : 'Faturamento do dia'}
+              value={
+                !businessId ? '--' : todaySalesPending
+                  ? 'Carregando...'
+                  : todaySalesError
+                    ? 'N/D'
+                    : `R$ ${(todayRevenue / 100).toFixed(2).replace('.', ',')}`
+              }
+              color="success"
+            />
+            <StatCard
+              icon={Users}
+              label="Clientes atendidos"
+              value={String(uniqueClients)}
+              color="accent"
+            />
+            <StatCard
+              icon={Building2}
+              label="Negócios ativos"
+              value={String(businesses.length)}
+              color="warning"
+            />
+          </div>
+
+          {/* Calendar + Timeline */}
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="lg:col-span-1">
+              <MiniCalendar appointmentDays={appointmentDays} />
+            </div>
+            <div className="lg:col-span-2">
+              <Timeline
+                appointments={todayAppointments}
+                role={currentRole}
+                membershipId={currentMembershipId}
+              />
+            </div>
+          </div>
+
+
         </div>
       </PageContent>
     </>

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { isAxiosError } from 'axios'
-import { ArrowLeft, Check, LifeBuoy, Send, Star } from 'lucide-react'
+import { ArrowLeft, Check, Download, LifeBuoy, Paperclip, Send, Star, X } from 'lucide-react'
 import { useAuth } from '@/app/providers/auth'
 import { PageContent, PageHeader, PageTitle } from '@/components/ui/page'
 import { Input } from '@/components/ui/input'
@@ -72,12 +72,22 @@ export function TicketConversation({
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const [body, setBody] = useState('')
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [attachmentError, setAttachmentError] = useState('')
+  const attachmentInputId = useId()
+  const attachmentInputRef = useRef<HTMLInputElement>(null)
   const [selectedRating, setSelectedRating] = useState(0)
   const [internalNoteBody, setInternalNoteBody] = useState('')
   const [nextAssigneeId, setNextAssigneeId] = useState('')
   const [ratingError, setRatingError] = useState('')
   const [isLive, setIsLive] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setBody('')
+    setSelectedFiles([])
+    setAttachmentError('')
+  }, [ticketId])
   const ticketKey = useMemo(() => ['support-ticket', scope, ticketId] as const, [scope, ticketId])
   const messageKey = useMemo(() => ['support-ticket-messages', scope, ticketId] as const, [scope, ticketId])
   const notesKey = useMemo(() => ['support-ticket-notes', ticketId] as const, [ticketId])
@@ -107,9 +117,11 @@ export function TicketConversation({
   const ticketStatus = ticketQuery.data?.status
 
   const send = useMutation({
-    mutationFn: () => supportApi.sendMessage(ticketId, scope, body.trim()),
+    mutationFn: () => supportApi.sendMessage(ticketId, scope, body.trim(), selectedFiles),
     onSuccess: () => {
       setBody('')
+      setSelectedFiles([])
+      setAttachmentError('')
       void queryClient.invalidateQueries({ queryKey: messageKey })
       void queryClient.invalidateQueries({ queryKey: ticketKey })
       void queryClient.invalidateQueries({ queryKey: ['support-queue'] })
@@ -227,7 +239,7 @@ export function TicketConversation({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (body.trim() && !send.isPending) send.mutate()
+    if ((body.trim() || selectedFiles.length > 0) && !send.isPending) send.mutate()
   }
 
   function submitInternalNote(event: FormEvent<HTMLFormElement>) {
@@ -394,7 +406,7 @@ export function TicketConversation({
             <>
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {messages.map((message) => (
-                  <MessageBubble key={message.id} message={message} mine={message.senderType === 'USER' && message.senderUserId === user?.id} />
+                  <MessageBubble key={message.id} message={message} mine={message.senderType === 'USER' && message.senderUserId === user?.id} ticketId={ticketId} scope={scope} />
                 ))}
               </div>
               <div className="flex flex-col items-center justify-center gap-3 border-t border-border p-8 text-center">
@@ -412,7 +424,7 @@ export function TicketConversation({
               <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {messagesQuery.isError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar as mensagens.</p> : null}
                 {messages.map((message) => (
-                  <MessageBubble key={message.id} message={message} mine={message.senderType === 'USER' && message.senderUserId === user?.id} />
+                  <MessageBubble key={message.id} message={message} mine={message.senderType === 'USER' && message.senderUserId === user?.id} ticketId={ticketId} scope={scope} />
                 ))}
                 <div ref={bottomRef} />
               </div>
@@ -430,12 +442,64 @@ export function TicketConversation({
                   Seu chamado está aguardando um atendente. Não envie senhas nem códigos de acesso.
                 </p>
               ) : null}
-              {canChat ? <form onSubmit={submit} className="flex gap-2 border-t border-border p-3">
-                <Input aria-label="Mensagem" value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Escreva sua mensagem…" />
-                <button type="submit" disabled={!body.trim() || send.isPending} aria-label="Enviar mensagem" className="btn btn-primary shrink-0 disabled:opacity-50">
-                  <Send className="h-4 w-4" />
-                </button>
-              </form> : null}
+              {canChat ? (
+                <form onSubmit={submit} className="space-y-2 border-t border-border p-3">
+                  <div className="flex gap-2">
+                    <Input aria-label="Mensagem" value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} placeholder="Escreva sua mensagem..." />
+                    <button type="submit" disabled={(!body.trim() && selectedFiles.length === 0) || send.isPending} aria-label="Enviar mensagem" className="btn btn-primary shrink-0 disabled:opacity-50">
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={attachmentInputRef}
+                      id={attachmentInputId}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      multiple
+                      className="hidden"
+                      disabled={send.isPending}
+                      onChange={(event) => {
+                        const incoming = Array.from(event.currentTarget.files ?? [])
+                        event.currentTarget.value = ''
+                        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+                        if (selectedFiles.length + incoming.length > 3) {
+                          setAttachmentError('Selecione ate 3 arquivos por mensagem.')
+                          return
+                        }
+                        if (incoming.some((file) => !allowedTypes.includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024)) {
+                          setAttachmentError('Use JPG, PNG, WebP ou PDF, com ate 5 MB cada.')
+                          return
+                        }
+                        setAttachmentError('')
+                        setSelectedFiles((current) => [...current, ...incoming])
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => attachmentInputRef.current?.click()}
+                      disabled={send.isPending || selectedFiles.length >= 3}
+                      className="btn btn-outline inline-flex items-center gap-2 disabled:opacity-50"
+                    >
+                      <Paperclip className="h-4 w-4" /> Anexar arquivo
+                    </button>
+                    <p className="text-xs text-muted-foreground">JPG, PNG, WebP ou PDF. Ate 5 MB por arquivo.</p>
+                  </div>
+                  {selectedFiles.length ? (
+                    <ul className="flex flex-wrap gap-2">
+                      {selectedFiles.map((file, index) => (
+                        <li key={file.name + file.size + index} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border px-2 py-1 text-xs">
+                          <span className="max-w-48 truncate">{file.name}</span>
+                          <button type="button" aria-label={`Remover ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))} className="rounded p-0.5 hover:bg-muted">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {attachmentError ? <p role="alert" className="text-xs text-destructive">{attachmentError}</p> : null}
+                </form>
+              ) : null}
               {scope === 'help' && ticket.status === 'RESOLVED' && ratingPrompt && !savedRating ? (
                 <div className="border-t border-border p-4 text-center">
                   <p className="mb-3 text-sm font-medium">Como foi seu atendimento?</p>
@@ -501,17 +565,77 @@ export function TicketConversation({
   )
 }
 
-function MessageBubble({ message, mine }: { message: SupportMessage; mine: boolean }) {
+function MessageBubble({
+  message,
+  mine,
+  ticketId,
+  scope,
+}: {
+  message: SupportMessage
+  mine: boolean
+  ticketId: string
+  scope: 'help' | 'support'
+}) {
   const senderName = message.senderType === 'AI' ? 'Assistente Agendaqui' : message.sender?.name ?? 'Participante'
   return (
     <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
       <article className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-primary text-primary-foreground' : message.senderType === 'AI' ? 'border border-primary/30 bg-primary/5 text-foreground' : 'bg-muted text-foreground'}`}>
-        <p className="mb-1 text-[11px] font-semibold opacity-80">{mine ? 'Você' : senderName}</p>
+        <p className="mb-1 text-[11px] font-semibold opacity-80">{mine ? 'Voc\u00ea' : senderName}</p>
         <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+        {message.attachments?.length ? (
+          <ul className="mt-3 space-y-2">
+            {message.attachments.map((attachment) => (
+              <MessageAttachment key={attachment.id} attachment={attachment} ticketId={ticketId} scope={scope} />
+            ))}
+          </ul>
+        ) : null}
         <time className="mt-2 block text-right text-[10px] opacity-70" dateTime={message.createdAt}>
           {new Date(message.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
         </time>
       </article>
     </div>
+  )
+}
+
+function MessageAttachment({
+  attachment,
+  ticketId,
+  scope,
+}: {
+  attachment: NonNullable<SupportMessage['attachments']>[number]
+  ticketId: string
+  scope: 'help' | 'support'
+}) {
+  const [isDownloading, setIsDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState(false)
+
+  async function download() {
+    setIsDownloading(true)
+    setDownloadError(false)
+    try {
+      const blob = await supportApi.downloadAttachment(ticketId, scope, attachment.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = attachment.fileName
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch {
+      setDownloadError(true)
+    } finally {
+      setIsDownloading(false)
+    }
+  }
+
+  return (
+    <li className="flex max-w-full items-center justify-between gap-3 rounded-lg border border-current/15 bg-background/30 p-2 text-xs">
+      <span className="min-w-0 truncate">{attachment.fileName}</span>
+      <button type="button" onClick={() => void download()} disabled={isDownloading} aria-label={`Baixar ${attachment.fileName}`} className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 font-medium hover:bg-background disabled:opacity-50">
+        <Download className="h-3.5 w-3.5" /> {isDownloading ? 'Baixando...' : 'Baixar'}
+      </button>
+      {downloadError ? <span role="alert" className="text-destructive">Tentar novamente</span> : null}
+    </li>
   )
 }
