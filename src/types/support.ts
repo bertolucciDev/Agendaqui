@@ -45,6 +45,15 @@ export interface SupportMessage {
   body: string
   createdAt: string
   sender: { id: string; name: string } | null
+  attachments?: SupportMessageAttachment[]
+}
+
+export interface SupportMessageAttachment {
+  id: string
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+  createdAt: string
 }
 
 export interface SupportAiKnowledge {

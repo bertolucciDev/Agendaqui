@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-17T13:42:53.368Z",
+        "reason": "Intentionally selected font for the project design system"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/layout/dashboard-layout.tsx"
+        ],
+        "createdAt": "2026-11-17T13:43:28.666Z",
+        "reason": "Subtle 2px left border accent is a functional active-state indicator in the sidebar nav, not a decorative thick border"
+      }
+    ]
+  }
+}

@@ -435,7 +435,7 @@ export default function SettingsPage({ supportMode = false }: { supportMode?: bo
                           <p className="text-sm font-medium text-foreground">{item.label}</p>
                           <p className="text-xs text-muted-foreground">{item.description}</p>
                         </div>
-                        <div className="relative">
+                        <div className="relative h-6 w-11">
                           <input
                             type="checkbox"
                             checked={notifications[item.key]}
@@ -443,9 +443,14 @@ export default function SettingsPage({ supportMode = false }: { supportMode?: bo
                             aria-label={item.label}
                             className="peer sr-only"
                           />
-                          <div className="h-6 w-11 rounded-full bg-border transition-colors peer-checked:bg-primary">
-                            <div className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
-                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-border transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"
+                          />
                         </div>
                       </label>
                     ))}
@@ -455,7 +460,7 @@ export default function SettingsPage({ supportMode = false }: { supportMode?: bo
                           <p className="text-sm font-medium text-foreground">Lembretes por e-mail</p>
                           <p className="text-xs text-muted-foreground">Receber um lembrete 24 horas antes dos agendamentos confirmados</p>
                         </div>
-                        <div className="relative">
+                        <div className="relative h-6 w-11">
                           <input
                             type="checkbox"
                             checked={reminderPreferenceQuery.data?.emailAppointmentRemindersEnabled ?? false}
@@ -464,9 +469,14 @@ export default function SettingsPage({ supportMode = false }: { supportMode?: bo
                             aria-label="Lembretes por e-mail"
                             className="peer sr-only"
                           />
-                          <div className="h-6 w-11 rounded-full bg-border transition-colors peer-checked:bg-primary peer-disabled:opacity-50">
-                            <div className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
-                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-border transition-colors peer-checked:bg-primary peer-disabled:opacity-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5"
+                          />
                         </div>
                       </label>
                     ) : null}

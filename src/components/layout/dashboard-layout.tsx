@@ -1,5 +1,5 @@
 import { Link, useLocation, Outlet } from 'react-router-dom'
-import { LayoutDashboard, Building2, MapPin, Scissors, Users, CalendarDays, Settings, LogOut, Menu, X, ChevronDown, Plus, CheckCircle2, LifeBuoy, ShoppingCart, Package } from 'lucide-react'
+import { LayoutDashboard, Building2, MapPin, Scissors, Users, CalendarDays, Settings, LogOut, Menu, X, ChevronDown, Plus, CheckCircle2, ShoppingCart, Package } from 'lucide-react'
 import { useAuth } from '@/app/providers/auth'
 import { useSession } from '@/app/providers/session'
 import { useWorkspace } from '@/app/providers/workspace'
@@ -11,7 +11,7 @@ import { ThemeSwitch } from '@/components/ui/theme-switch'
 import { GlobalSearch } from '@/components/layout/global-search'
 import { NotificationBell } from '@/components/layout/notification-bell'
 import { AgendaquiMark } from '@/components/shared/agendaqui-mark'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import type { SessionMode } from '@/types/session'
@@ -179,9 +179,32 @@ function DashboardLayoutInner() {
   const { user, logout } = useAuth()
   const { activeMode, activeMembership, activeBusiness, activeLocationId } = useWorkspace()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      const savedWidth = window.localStorage.getItem('agendaqui-sidebar-width')
+      if (!savedWidth) return 240
+      const parsedWidth = Number(savedWidth)
+      return Number.isFinite(parsedWidth) ? Math.min(420, Math.max(200, parsedWidth)) : 240
+    } catch {
+      return 240
+    }
+  })
+  const resizeStart = useRef({ x: 0, width: sidebarWidth })
   const location = useLocation()
   const isCompactWorkspace = activeMode === 'PROFESSIONAL' || activeMembership?.role === 'MANAGER'
   const canUsePos = activeMode === 'PROFESSIONAL' || activeMembership?.role === 'MANAGER'
+
+  const updateSidebarWidth = (width: number) => {
+    setSidebarWidth(Math.min(420, Math.max(200, width)))
+  }
+
+  const saveSidebarWidth = (width: number) => {
+    try {
+      window.localStorage.setItem('agendaqui-sidebar-width', String(width))
+    } catch {
+      // Keep resizing available when browser storage is disabled.
+    }
+  }
 
   const posBusinessQuery = useQuery({
     queryKey: ['business-profile', activeBusiness?.id],
@@ -217,7 +240,6 @@ function DashboardLayoutInner() {
         { to: '/services', label: 'Serviços', icon: Scissors },
         { to: '/staff', label: 'Equipe', icon: Users },
         { to: '/appointments', label: 'Agendamentos', icon: CalendarDays },
-        { to: '/help', label: 'Ajuda e suporte', icon: LifeBuoy },
       ]
 
   return (
@@ -232,11 +254,55 @@ function DashboardLayoutInner() {
 
       {/* Sidebar */}
       <aside
+        id="dashboard-sidebar"
+        style={{ width: `min(${sidebarWidth}px, 85vw)` }}
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex w-60 flex-shrink-0 flex-col border-r border-border bg-surface transition-transform duration-200 lg:static lg:translate-x-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
+        <div
+          role="separator"
+          aria-label="Redimensionar barra lateral"
+          aria-orientation="vertical"
+          aria-controls="dashboard-sidebar"
+          aria-valuemin={200}
+          aria-valuemax={420}
+          aria-valuenow={sidebarWidth}
+          aria-valuetext={`${sidebarWidth} pixels`}
+          tabIndex={0}
+          className="absolute inset-y-0 -right-1.5 z-[60] hidden w-3 touch-none cursor-col-resize select-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-transparent after:transition-colors hover:after:bg-primary/50 focus-visible:outline-none focus-visible:after:bg-primary/50 lg:block"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            resizeStart.current = { x: event.clientX, width: sidebarWidth }
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+            updateSidebarWidth(resizeStart.current.width + event.clientX - resizeStart.current.x)
+          }}
+          onPointerUp={(event) => {
+            saveSidebarWidth(sidebarWidth)
+            event.currentTarget.releasePointerCapture(event.pointerId)
+          }}
+          onKeyDown={(event) => {
+            const nextWidth = event.key === 'ArrowLeft'
+              ? sidebarWidth - 16
+              : event.key === 'ArrowRight'
+                ? sidebarWidth + 16
+                : event.key === 'Home'
+                  ? 200
+                  : event.key === 'End'
+                    ? 420
+                    : null
+            if (nextWidth === null) return
+            event.preventDefault()
+            const width = Math.min(420, Math.max(200, nextWidth))
+            updateSidebarWidth(width)
+            saveSidebarWidth(width)
+          }}
+        />
         {/* Logo */}
         <div className="flex h-14 items-center border-b border-border px-4">
           <Link to="/dashboard" className="flex items-center gap-2.5">
