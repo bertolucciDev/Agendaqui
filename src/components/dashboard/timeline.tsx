@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { CalendarDays, Clock, Scissors } from 'lucide-react'
 import type { Appointment, MembershipRole } from '@/types'
 import { AppointmentActions } from '@/components/appointments/appointment-actions'
+import { AppointmentDetailsDialog } from '@/components/appointments/appointment-details-dialog'
 
 interface TimelineProps {
   appointments?: Appointment[]
@@ -20,6 +22,8 @@ const statusConfig: Record<
 }
 
 export function Timeline({ appointments = [], role, membershipId }: TimelineProps) {
+  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
+
   if (appointments.length === 0) {
     return (
       <div className="card p-6">
@@ -36,6 +40,7 @@ export function Timeline({ appointments = [], role, membershipId }: TimelineProp
   }
 
   return (
+    <>
     <div className="card p-6">
       <h2 className="text-sm font-semibold text-ink mb-4">Agendamentos de hoje</h2>
       <div className="space-y-3">
@@ -69,6 +74,13 @@ export function Timeline({ appointments = [], role, membershipId }: TimelineProp
                 <span className={`badge text-xs mt-1.5 ${status.color}`}>
                   {status.label}
                 </span>
+                <button
+                  type="button"
+                  className="mt-2 block rounded-md text-xs font-medium text-primary-accent underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-accent"
+                  onClick={() => setSelectedAppointment(apt)}
+                >
+                  Ver detalhes
+                </button>
               </div>
 
               {role && (
@@ -81,5 +93,14 @@ export function Timeline({ appointments = [], role, membershipId }: TimelineProp
         })}
       </div>
     </div>
+    {selectedAppointment ? (
+      <AppointmentDetailsDialog
+        appointment={selectedAppointment}
+        role={role}
+        membershipId={membershipId}
+        onClose={() => setSelectedAppointment(null)}
+      />
+    ) : null}
+    </>
   )
 }

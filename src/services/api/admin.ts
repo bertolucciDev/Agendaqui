@@ -8,6 +8,7 @@ import type {
   RejectBusinessVerificationDto,
   ResendResult,
   BlockResult,
+  BlockBusinessDto,
   UnblockResult,
   PlatformConfig,
   UpdatePlatformConfigDto,
@@ -82,8 +83,8 @@ export const adminApi = {
   },
 
   /** POST /me/admin/business-verifications/:id/block */
-  blockBusiness: async (id: string): Promise<BlockResult> => {
-    const { data } = await apiClient.post<BlockResult>(`me/admin/business-verifications/${id}/block`)
+  blockBusiness: async (id: string, dto?: BlockBusinessDto): Promise<BlockResult> => {
+    const { data } = await apiClient.post<BlockResult>(`me/admin/business-verifications/${id}/block`, dto ?? {})
     return data
   },
 

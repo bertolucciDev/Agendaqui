@@ -38,6 +38,14 @@ export interface AdminVerificationSummary {
   expiresAt: string | null
   documents: AdminVerificationDocument[]
   approvedBusinessId: string | null
+  /**
+   * Status do negócio aprovado (`BLOCKED` quando bloqueado pela plataforma).
+   * Vem da própria revisão para que a tela ofereça "Bloquear" ou
+   * "Desbloquear" sem depender de uma rota de negócio — restrita a
+   * ADMIN/SUPER_ADMIN.
+   */
+  approvedBusinessStatus: 'PENDING' | 'ACTIVE' | 'BLOCKED' | null
+  approvedBusinessBlockedReason: string | null
   rejectionReason: RejectionReason | null
   rejectionComment: string | null
 }
@@ -76,6 +84,16 @@ export interface BlockResult {
   status: 'BLOCKED'
 }
 
+/**
+ * Motivo do bloqueio — opcional.
+ *
+ * O bloqueio é punitivo sobre um negócio já aprovado; o motivo vai para a
+ * auditoria e é o que permite reconstruir a decisão depois.
+ */
+export interface BlockBusinessDto {
+  reason?: string
+}
+
 export interface UnblockResult {
   businessId: string
   status: 'ACTIVE'
@@ -100,6 +118,12 @@ export interface AdminBusinessListItem {
   name: string
   document: string
   status: AdminBusinessStatus
+  /**
+   * Solicitação de verificação que originou o negócio (`null` quando não veio
+   * de uma aprovação). É o id que a rota de bloqueio — a mesma da fila de
+   * aprovação — espera.
+   */
+  verificationId: string | null
   type: 'COMPANY' | 'INDIVIDUAL'
   slug: string
   categoryId: string
@@ -114,6 +138,8 @@ export interface AdminBusinessListItem {
   bookingWindowDays: number
   slotGranularityMinutes: number
   sellsProducts: boolean
+  blockedReason?: string | null
+  blockedAt?: string | null
 }
 
 export interface AdminBusinessDetail extends AdminBusinessListItem {

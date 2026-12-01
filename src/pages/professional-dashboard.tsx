@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, Clock, MapPin, UserRound } from 'lucide-react'
@@ -5,6 +6,7 @@ import { useActiveBusiness } from '@/app/hooks/use-active-business'
 import { useWorkspace } from '@/app/providers/workspace'
 import { appointmentsApi } from '@/services/api/appointments'
 import { AppointmentActions } from '@/components/appointments/appointment-actions'
+import { AppointmentDetailsDialog } from '@/components/appointments/appointment-details-dialog'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,7 +32,15 @@ function formatTime(value: string): string {
   return new Date(value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
-function AppointmentCard({ appointment, membershipId }: { appointment: Appointment; membershipId?: string }) {
+function AppointmentCard({
+  appointment,
+  membershipId,
+  onViewDetails,
+}: {
+  appointment: Appointment
+  membershipId?: string
+  onViewDetails: () => void
+}) {
   return (
     <article className="rounded-xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -59,6 +69,13 @@ function AppointmentCard({ appointment, membershipId }: { appointment: Appointme
           {statusLabels[appointment.status]}
         </Badge>
       </div>
+      <button
+        type="button"
+        className="mt-3 rounded-md text-xs font-medium text-primary-accent underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-accent"
+        onClick={onViewDetails}
+      >
+        Ver detalhes
+      </button>
       {(appointment.status === 'PENDING' || appointment.status === 'CONFIRMED') && (
         <div className="mt-3 border-t border-border pt-3">
         <AppointmentActions
@@ -74,6 +91,7 @@ function AppointmentCard({ appointment, membershipId }: { appointment: Appointme
 }
 
 export default function ProfessionalDashboardPage() {
+  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
   const { businessId, business } = useActiveBusiness()
   const { activeMembership } = useWorkspace()
   const now = new Date()
@@ -189,6 +207,7 @@ export default function ProfessionalDashboardPage() {
                       key={appointment.id}
                       appointment={appointment}
                       membershipId={appointment.employeeMembershipId}
+                      onViewDetails={() => setSelectedAppointment(appointment)}
                     />
                   ))
                 )}
@@ -219,6 +238,7 @@ export default function ProfessionalDashboardPage() {
                         <AppointmentCard
                           appointment={appointment}
                           membershipId={appointment.employeeMembershipId}
+                          onViewDetails={() => setSelectedAppointment(appointment)}
                         />
                       </div>
                     ))}
@@ -229,6 +249,14 @@ export default function ProfessionalDashboardPage() {
           )}
         </div>
       </PageContent>
+      {selectedAppointment ? (
+        <AppointmentDetailsDialog
+          appointment={selectedAppointment}
+          role="EMPLOYEE"
+          membershipId={selectedAppointment.employeeMembershipId}
+          onClose={() => setSelectedAppointment(null)}
+        />
+      ) : null}
     </>
   )
 }

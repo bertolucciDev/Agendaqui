@@ -1,10 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '@/services/api/admin'
 import { PageHeader, PageTitle, PageContent } from '@/components/ui/page'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Link, useParams } from 'react-router-dom'
+import { notify } from '@/lib/notify'
+import { getApiErrorMessage } from '@/lib/api-error'
+import { BlockBusinessModal } from '@/components/business/block-business-modal'
 import {
   ArrowLeft,
   MapPin,
@@ -12,6 +17,8 @@ import {
   User,
   Building2,
   SlidersHorizontal,
+  Ban,
+  ShieldCheck,
 } from 'lucide-react'
 
 const STATUS_CONFIG: Record<string, { label: string; variant: string }> = {
@@ -66,10 +73,38 @@ function InfoRow({ label, value }: { label: string; value: string | number | nul
 
 export default function AdminBusinessDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const queryClient = useQueryClient()
+  const [showBlock, setShowBlock] = useState(false)
+  const [showUnblock, setShowUnblock] = useState(false)
+  const [blockReason, setBlockReason] = useState('')
+
   const { data: business, isLoading } = useQuery({
     queryKey: ['admin', 'business-detail', id],
     queryFn: () => adminApi.getBusinessDetail(id!),
     enabled: Boolean(id),
+  })
+
+  // A MESMA rota da tela de aprovação (`/me/admin/business-verifications/:id/block`):
+  // o bloqueio é sempre decidido sobre a solicitação que originou o negócio.
+  const blockMutation = useMutation({
+    mutationFn: (reason: string) =>
+      adminApi.blockBusiness(business!.verificationId!, { reason }),
+    onSuccess: () => {
+      notify.success('Negócio bloqueado.')
+      queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+    onError: (err: unknown) =>
+      notify.error(getApiErrorMessage(err, 'Erro ao bloquear')),
+  })
+
+  const unblockMutation = useMutation({
+    mutationFn: () => adminApi.unblockBusiness(business!.verificationId!),
+    onSuccess: () => {
+      notify.success('Negócio desbloqueado.')
+      queryClient.invalidateQueries({ queryKey: ['admin'] })
+    },
+    onError: (err: unknown) =>
+      notify.error(getApiErrorMessage(err, 'Erro ao desbloquear')),
   })
 
   if (isLoading) {
@@ -127,6 +162,60 @@ export default function AdminBusinessDetailPage() {
 
       <PageContent>
         <div className="grid gap-6 lg:grid-cols-2">
+          {/* Ações da plataforma */}
+          <Section title="Ações" icon={<ShieldCheck className="h-4 w-4" />}>
+            {business.verificationId ? (
+              <div className="space-y-3">
+                {business.status === 'BLOCKED' ? (
+                  <>
+                    <div className="rounded-lg border border-border bg-surface p-3 text-sm">
+                      <p className="font-medium text-foreground">Motivo do bloqueio</p>
+                      <p className="mt-1 text-muted-foreground">
+                        {business.blockedReason || '—'}
+                      </p>
+                      {business.blockedAt && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {new Date(business.blockedAt).toLocaleString('pt-BR')}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setShowUnblock(true)}
+                      disabled={unblockMutation.isPending}
+                    >
+                      <ShieldCheck className="mr-2 h-4 w-4" />
+                      Desbloquear Negócio
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="destructive"
+                    className="w-full"
+                    onClick={() => setShowBlock(true)}
+                    disabled={blockMutation.isPending}
+                  >
+                    <Ban className="mr-2 h-4 w-4" />
+                    Bloquear Negócio
+                  </Button>
+                )}
+
+                <p className="text-xs text-muted-foreground">
+                  O bloqueio usa a mesma revisão da fila de aprovação: o
+                  negócio deixa de aceitar alterações e agendamentos. O motivo
+                  fica registrado no recurso; a trilha de auditoria carrega
+                  apenas o código do evento, sem texto livre.
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Este negócio não veio de uma solicitação de verificação
+                aprovada, então não há revisão para bloquear.
+              </p>
+            )}
+          </Section>
+
           {/* Owner info */}
           <Section title="Proprietario" icon={<User className="h-4 w-4" />}>
             <InfoRow label="Nome" value={business.ownerName} />
@@ -215,6 +304,31 @@ export default function AdminBusinessDetailPage() {
             )}
           </Section>
         </div>
+
+        {(showBlock || showUnblock) && (
+          <BlockBusinessModal
+            mode={showBlock ? 'block' : 'unblock'}
+            businessName={business.name}
+            reason={blockReason}
+            setReason={setBlockReason}
+            onCancel={() => {
+              setShowBlock(false)
+              setShowUnblock(false)
+            }}
+            onConfirm={() => {
+              if (showBlock) {
+                blockMutation.mutate(blockReason.trim(), {
+                  onSettled: () => setShowBlock(false),
+                })
+              } else {
+                unblockMutation.mutate(undefined, {
+                  onSettled: () => setShowUnblock(false),
+                })
+              }
+            }}
+            isActing={blockMutation.isPending || unblockMutation.isPending}
+          />
+        )}
       </PageContent>
     </div>
   )

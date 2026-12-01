@@ -59,3 +59,39 @@ export function getBusinessDateRange(now: Date, timeZone: string) {
 
   return { date, start, end }
 }
+
+export function getDateRangeInTimeZone(date: string, timeZone: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) throw new Error('Data inválida')
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const calendarDate = new Date(Date.UTC(year, month - 1, day))
+  if (
+    calendarDate.getUTCFullYear() !== year ||
+    calendarDate.getUTCMonth() !== month - 1 ||
+    calendarDate.getUTCDate() !== day
+  ) {
+    throw new Error('Data inválida')
+  }
+
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone }).format(calendarDate)
+  } catch {
+    timeZone = 'UTC'
+  }
+
+  const nextDay = new Date(Date.UTC(year, month - 1, day + 1))
+  const start = localMidnightToUtc(year, month, day, timeZone)
+  const end = new Date(
+    localMidnightToUtc(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      timeZone,
+    ).getTime() - 1,
+  )
+
+  return { start, end }
+}

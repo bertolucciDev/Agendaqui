@@ -32,6 +32,8 @@ export interface MockCategory {
   sellsProducts?: boolean
   cancellationPolicyHours?: number
   status?: 'ACTIVE' | 'INACTIVE' | 'BLOCKED'
+  blockedReason?: string | null
+  blockedAt?: string | null
   timezone?: string
   attendanceType?: string
   createdAt: string
@@ -90,6 +92,7 @@ export interface MockSale {
   totalCents: number
   paymentMethod: 'CASH' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'PIX'
   createdAt: string
+  sellerMembershipId?: string
   seller: { userId: string; name: string }
   items: Array<{
     id: string
@@ -99,6 +102,32 @@ export interface MockSale {
     quantity: number
     subtotalCents: number
   }>
+}
+
+export interface MockEmployeeCompensation {
+  businessId: string
+  userId: string
+  monthlySalaryCents: number
+  monthlyTargetCents: number
+  bonusPercentBps: number
+}
+
+export interface MockPayrollPayment {
+  id: string
+  businessId: string
+  userId: string
+  employeeName: string
+  periodYear: number
+  periodMonth: number
+  salaryCents: number
+  targetCents: number
+  revenueCents: number
+  bonusPercentBps: number
+  bonusCents: number
+  totalCents: number
+  paymentMethod: 'PIX' | 'BANK_TRANSFER' | 'CASH'
+  status: 'SIMULATED_PAID'
+  paidAt: string
 }
 
 export interface MockInventoryMovement {
@@ -247,6 +276,8 @@ export interface MockDb {
   inventories: MockInventory[]
   sales: MockSale[]
   inventoryMovements: MockInventoryMovement[]
+  employeeCompensations: MockEmployeeCompensation[]
+  payrollPayments: MockPayrollPayment[]
     memberships: MockMembership[]
     appointments: MockAppointment[]
     customerProfiles: MockCustomerProfile[]
@@ -669,6 +700,8 @@ function buildSeed(): MockDb {
       inventories: [],
       sales: [],
       inventoryMovements: [],
+      employeeCompensations: [],
+      payrollPayments: [],
       memberships,
       appointments,
       customerProfiles,
@@ -727,6 +760,8 @@ export function getDb(): MockDb {
           if (!Array.isArray(parsed.inventories)) parsed.inventories = []
           if (!Array.isArray(parsed.sales)) parsed.sales = []
           if (!Array.isArray(parsed.inventoryMovements)) parsed.inventoryMovements = []
+          if (!Array.isArray(parsed.employeeCompensations)) parsed.employeeCompensations = []
+          if (!Array.isArray(parsed.payrollPayments)) parsed.payrollPayments = []
           if (!Array.isArray(parsed.businessVerifications)) parsed.businessVerifications = []
           if (!parsed.preferences || typeof parsed.preferences !== 'object') parsed.preferences = {}
           memoryDb = parsed

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, Building2, User, Loader2 } from 'lucide-react'
+import { ArrowLeft, Building2, User, Loader2, Upload, FileText } from 'lucide-react'
 import { categoriesApi } from '@/services/api/categories'
 import { useSession } from '@/app/providers/session'
 import {
@@ -460,13 +460,16 @@ function DocumentsCard({
   flow: ReturnType<typeof useBusinessVerificationFlow>
 }) {
   const types = documentTypesFor(businessType)
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+  const [draggingType, setDraggingType] = useState<string | null>(null)
+  const [dropErrors, setDropErrors] = useState<Record<string, string>>({})
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Documentos</CardTitle>
         <CardDescription>
-          Aceitamos JPEG, PNG, WebP ou PDF. O arquivo é validado no servidor.
+          Arraste o documento para a área correspondente ou escolha o arquivo no dispositivo. Aceitamos JPEG, PNG, WebP ou PDF; o servidor valida o conteúdo.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -479,8 +482,40 @@ function DocumentsCard({
             upload?.phase === 'presigned' ||
             upload?.phase === 'uploading' ||
             upload?.phase === 'uploaded'
+          const isDragging = draggingType === type
           return (
-            <div key={type} className="flex flex-col gap-2">
+            <div
+              key={type}
+              onDragEnter={(event) => {
+                event.preventDefault()
+                if (!busy) setDraggingType(type)
+              }}
+              onDragOver={(event) => {
+                event.preventDefault()
+                if (!busy) event.dataTransfer.dropEffect = 'copy'
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDraggingType(null)
+                }
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                setDraggingType(null)
+                if (busy) return
+                if (event.dataTransfer.files.length > 1) {
+                  setDropErrors((previous) => ({ ...previous, [type]: 'Envie um arquivo por documento.' }))
+                  return
+                }
+                setDropErrors((previous) => ({ ...previous, [type]: '' }))
+                const file = event.dataTransfer.files[0]
+                if (file) void flow.uploadDocument(type, file)
+              }}
+              className={cn(
+                'flex flex-col gap-2 rounded-xl border bg-surface p-4 transition-colors',
+                isDragging ? 'border-primary bg-primary-soft/40' : 'border-border',
+              )}
+            >
               <label
                 className="text-sm font-medium text-foreground"
                 htmlFor={`doc-${type}`}
@@ -499,27 +534,68 @@ function DocumentsCard({
                   id={`doc-${type}`}
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  aria-hidden="true"
+                  aria-describedby={`doc-hint-${type}`}
                   data-testid={`file-${type}`}
+                  ref={(element) => {
+                    inputRefs.current[type] = element
+                  }}
                   disabled={busy}
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (!file) return
-                    void flow.uploadDocument(type, file)
+                    setDropErrors((previous) => ({ ...previous, [type]: '' }))
+                    if (file) void flow.uploadDocument(type, file)
+                    e.target.value = ''
                   }}
                 />
-                <span data-testid={`doc-state-${type}`} className="text-xs text-muted-foreground">
-                  {upload
-                    ? `${UPLOAD_COPY[upload.phase]}${upload.fileName ? ` — ${upload.fileName}` : ''}`
-                    : submitted
-                      ? UPLOAD_COPY.completed
-                      : UPLOAD_COPY.idle}
-                </span>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-accent">
+                    {upload?.phase === 'completed' ? (
+                      <FileText className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span
+                    data-testid={`doc-state-${type}`}
+                    className="min-w-0 truncate text-xs text-muted-foreground"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {upload
+                      ? `${UPLOAD_COPY[upload.phase]}${upload.fileName ? ` — ${upload.fileName}` : ''}`
+                      : submitted
+                        ? UPLOAD_COPY.completed
+                        : 'Nenhum arquivo selecionado'}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => inputRefs.current[type]?.click()}
+                  aria-label={`Escolher arquivo para ${DOCUMENT_LABELS[type]}`}
+                  className="shrink-0"
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Escolher arquivo
+                </Button>
                 {submitted && upload?.phase !== 'completed' ? (
                   <span data-testid={`doc-submitted-${type}`} className="text-xs text-brand-600">
                     já enviado
                   </span>
                 ) : null}
               </div>
+              <p id={`doc-hint-${type}`} className="text-xs text-muted-foreground">
+                Solte o arquivo aqui ou escolha no dispositivo · um arquivo por campo
+              </p>
+              {dropErrors[type] ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {dropErrors[type]}
+                </p>
+              ) : null}
               {upload?.phase === 'error' ? (
                 <p role="alert" data-testid={`doc-error-${type}`} className="text-xs text-destructive">
                   {upload.error}

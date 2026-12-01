@@ -7,7 +7,7 @@ import {
   ChevronRight,
   Clock,
   User,
-  X,
+  Scissors,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { appointmentsApi } from '@/services/api/appointments'
@@ -15,7 +15,7 @@ import { staffApi } from '@/services/api/staff'
 import { useAuth } from '@/app/providers/auth'
 import { useActiveBusiness } from '@/app/hooks/use-active-business'
 import { useWorkspace } from '@/app/providers/workspace'
-import { AppointmentActions } from '@/components/appointments/appointment-actions'
+import { AppointmentDetailsDialog } from '@/components/appointments/appointment-details-dialog'
 import type { AppointmentStatus } from '@/types'
 import { PageHeader, PageTitle, PageContent } from '@/components/ui/page'
 import { Button } from '@/components/ui/button'
@@ -176,9 +176,8 @@ export default function AppointmentsPage() {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   }
 
-  const formatDuration = (startsAt: string, endsAt: string) => {
-    return Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000)
-  }
+  const formatDuration = (startsAt: string, endsAt: string) =>
+    Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000)
 
   return (
     <>
@@ -289,7 +288,7 @@ export default function AppointmentsPage() {
                       <div
                         key={dayIdx}
                         className={cn(
-                          'border-r border-b border-border-muted min-h-[3rem] p-0.5',
+                          'border-r border-b border-border-muted min-h-[5.5rem] p-0.5',
                             isToday && 'bg-primary-soft/30'
                         )}
                       >
@@ -299,21 +298,36 @@ export default function AppointmentsPage() {
                             <button
                               key={apt.id}
                               onClick={() => setSelectedAppointmentId(apt.id)}
+                              title={`${formatTime(apt.startsAt)} · ${apt.service?.name || 'Agendamento'} · ${apt.customer?.name || 'Cliente'} · ${apt.employeeMembership?.user?.name || 'Profissional não informado'}`}
+                              aria-label={`Agendamento às ${formatTime(apt.startsAt)}. Serviço: ${apt.service?.name || 'não informado'}. Cliente: ${apt.customer?.name || 'não informado'}. Profissional: ${apt.employeeMembership?.user?.name || 'não informado'}.`}
                               className={cn(
-                                'w-full rounded-lg p-1.5 text-left text-xs transition-all hover:shadow-sm',
+                                'w-full rounded-lg border-l-4 border-l-primary-accent p-1.5 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-accent',
                                 status.className
                               )}
                             >
-                              <div className="flex items-center gap-1">
+                              <div className="flex min-w-0 items-center gap-1">
                                 <Clock className="h-3 w-3" />
                                 <span className="font-bold">{formatTime(apt.startsAt)}</span>
-                                  <span className="text-[10px]">
-                                    {formatDuration(apt.startsAt, apt.endsAt)}min
-                                  </span>
+                                <span className="text-[10px]">
+                                  {formatDuration(apt.startsAt, apt.endsAt)}min
+                                </span>
                               </div>
                               {apt.service?.name && (
-                                <p className="mt-0.5 truncate font-medium">{apt.service.name}</p>
+                                <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate font-medium">
+                                  <Scissors className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{apt.service.name}</span>
+                                </p>
                               )}
+                              <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate">
+                                <User className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{apt.customer?.name || 'Cliente'}</span>
+                              </p>
+                              <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate font-medium">
+                                <User className="h-3 w-3 shrink-0 text-primary-accent" />
+                                <span className="truncate">
+                                  {apt.employeeMembership?.user?.name || 'Profissional não informado'}
+                                </span>
+                              </p>
                             </button>
                           )
                         })}
@@ -347,92 +361,16 @@ export default function AppointmentsPage() {
 
       {/* Appointment Detail Modal */}
       {selectedAppointment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-scrim)] p-4 backdrop-blur-sm">
-          <div className="card w-full max-w-sm p-6 animate-in-scale">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-foreground font-display">Detalhes</h3>
-              <button
-                onClick={() => setSelectedAppointmentId(null)}
-                className="btn-ghost !p-1.5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft">
-                  <Clock className="h-5 w-5 text-primary-500" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-foreground">
-                    {formatTime(selectedAppointment.startsAt)} - {formatTime(selectedAppointment.endsAt)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(selectedAppointment.startsAt).toLocaleDateString('pt-BR', {
-                      weekday: 'long',
-                      day: 'numeric',
-                      month: 'long',
-                    })}
-                  </p>
-                </div>
-              </div>
-
-              {selectedAppointment.service && (
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-success-50">
-                    <CalendarDays className="h-5 w-5 text-green-500" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{selectedAppointment.service.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDuration(selectedAppointment.startsAt, selectedAppointment.endsAt)} minutos
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent">
-                  <User className="h-5 w-5 text-accent-500" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {selectedAppointment.employeeMembership?.user?.name || 'Sem profissional'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Profissional</p>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <span className={cn('inline-block rounded-full px-3 py-1 text-xs font-medium', statusConfig[selectedAppointment.status].className)}>
-                  {statusConfig[selectedAppointment.status].label}
-                </span>
-              </div>
-
-              {selectedAppointment.cancellationReason && (
-                <div className="rounded-lg border border-border bg-muted p-3 text-xs text-muted-foreground">
-                  <span className="font-semibold text-ink">Motivo do cancelamento:</span> {selectedAppointment.cancellationReason}
-                </div>
-              )}
-
-              {currentRole && (
-                <div className="pt-2 border-t border-border-muted">
-                  <AppointmentActions
-                    appointment={selectedAppointment}
-                    role={currentRole}
-                    membershipId={
-                      activeMode === 'PROFESSIONAL'
-                        ? selectedAppointment.employeeMembershipId
-                        : currentMembershipId
-                    }
-                    onUpdated={() => undefined}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <AppointmentDetailsDialog
+          appointment={selectedAppointment}
+          role={currentRole}
+          membershipId={
+            activeMode === 'PROFESSIONAL'
+              ? selectedAppointment.employeeMembershipId
+              : currentMembershipId
+          }
+          onClose={() => setSelectedAppointmentId(null)}
+        />
       )}
     </>
   )

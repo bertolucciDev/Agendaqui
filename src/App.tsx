@@ -24,6 +24,7 @@ const ServicesPage = lazy(() => import('@/pages/services'))
 const ServiceNewPage = lazy(() => import('@/pages/services.new'))
 const StaffPage = lazy(() => import('@/pages/staff'))
 const StaffNewPage = lazy(() => import('@/pages/staff.new'))
+const PayrollPage = lazy(() => import('@/pages/payroll'))
 const AppointmentsPage = lazy(() => import('@/pages/appointments'))
 const AppointmentNewPage = lazy(() => import('@/pages/appointments.new'))
 const VerifyEmailPage = lazy(() => import('@/pages/verify-email'))
@@ -123,6 +124,7 @@ export default function App() {
             <Route path="/services/new" element={<ServiceNewPage />} />
             <Route path="/staff" element={<StaffPage />} />
             <Route path="/staff/new" element={<StaffNewPage />} />
+            <Route path="/payroll" element={<PayrollPage />} />
             <Route path="/appointments/new" element={<AppointmentNewPage />} />
             <Route path="/appointments/*" element={<AppointmentsPage />} />
               <Route path="/settings" element={<SettingsPage />} />

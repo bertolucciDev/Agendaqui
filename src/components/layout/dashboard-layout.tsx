@@ -1,5 +1,5 @@
 import { Link, useLocation, Outlet } from 'react-router-dom'
-import { LayoutDashboard, Building2, MapPin, Scissors, Users, CalendarDays, Settings, LogOut, Menu, X, ChevronDown, Plus, CheckCircle2, ShoppingCart, Package } from 'lucide-react'
+import { LayoutDashboard, Building2, MapPin, Scissors, Users, CalendarDays, Settings, LogOut, Menu, X, ChevronDown, Plus, CheckCircle2, ShoppingCart, Package, Banknote } from 'lucide-react'
 import { useAuth } from '@/app/providers/auth'
 import { useSession } from '@/app/providers/session'
 import { useWorkspace } from '@/app/providers/workspace'
@@ -240,6 +240,7 @@ function DashboardLayoutInner() {
         { to: '/services', label: 'Serviços', icon: Scissors },
         { to: '/staff', label: 'Equipe', icon: Users },
         { to: '/appointments', label: 'Agendamentos', icon: CalendarDays },
+        ...(activeMembership?.role === 'OWNER' ? [{ to: '/payroll', label: 'Pagamentos', icon: Banknote }] : []),
       ]
 
   return (

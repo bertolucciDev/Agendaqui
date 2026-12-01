@@ -123,6 +123,7 @@ function VerificationCard({
   reviewPath: string
 }) {
   const docsCount = item.documents?.length ?? 0
+  const isBusinessBlocked = item.approvedBusinessStatus === 'BLOCKED'
 
   return (
     <Link
@@ -137,6 +138,13 @@ function VerificationCard({
             </h3>
 
             <BadgeStatus status={item.status} />
+
+            {isBusinessBlocked && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+                <Ban className="h-3.5 w-3.5" />
+                Negócio bloqueado
+              </span>
+            )}
           </div>
 
           <p className="mt-2 truncate text-sm text-muted-foreground">
@@ -196,6 +204,7 @@ export default function AdminVerificationsPage({
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState('')
+  const [businessFilter, setBusinessFilter] = useState('')
 
   const statusFilter = searchParams.get('status') || ''
 
@@ -222,9 +231,13 @@ export default function AdminVerificationsPage({
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
 
-    if (!query) return items
-
     return items.filter((item) => {
+      if (businessFilter === 'BLOCKED' && item.approvedBusinessStatus !== 'BLOCKED') {
+        return false
+      }
+
+      if (!query) return true
+
       return [
         item.tradeName,
         item.legalName,
@@ -234,7 +247,7 @@ export default function AdminVerificationsPage({
         value?.toLowerCase().includes(query)
       )
     })
-  }, [items, search])
+  }, [items, search, businessFilter])
 
   // Alteração do filtro de status
   const handleStatusChange = (value: string) => {
@@ -257,10 +270,11 @@ export default function AdminVerificationsPage({
   // Limpar filtros
   const clearFilters = () => {
     setSearch('')
+    setBusinessFilter('')
     handleStatusChange('')
   }
 
-  const hasFilters = Boolean(search.trim() || statusFilter)
+  const hasFilters = Boolean(search.trim() || statusFilter || businessFilter)
 
   return (
     <div>
@@ -334,7 +348,18 @@ export default function AdminVerificationsPage({
               <option value="DRAFT">Rascunho</option>
               <option value="CANCELLED">Cancelado</option>
               <option value="EXPIRED">Expirado</option>
-              <option value="BLOCKED">Bloqueado</option>
+            </select>
+
+            {/* Negócio filter — `BLOCKED` é status do `Business`, não da
+                solicitação: este filtro roda no cliente. */}
+            <select
+              value={businessFilter}
+              onChange={(event) => setBusinessFilter(event.target.value)}
+              aria-label="Filtrar por status do negócio"
+              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-primary-accent focus:ring-2 focus:ring-primary/20 sm:w-52"
+            >
+              <option value="">Todos os negócios</option>
+              <option value="BLOCKED">Negócio bloqueado</option>
             </select>
           </div>
 

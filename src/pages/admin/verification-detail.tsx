@@ -13,8 +13,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { notify } from '@/lib/notify'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { DocumentPreviewDialog } from '@/components/documents/document-preview-dialog'
+import { BlockBusinessModal } from '@/components/business/block-business-modal'
 import {
   ArrowLeft,
+  ArrowRight,
   FileText,
   CheckCircle2,
   XCircle,
@@ -82,6 +84,9 @@ export default function AdminVerificationDetailPage({
   const [showReject, setShowReject] = useState(false)
   const [rejectReason, setRejectReason] = useState<RejectionReason | ''>('')
   const [rejectComment, setRejectComment] = useState('')
+  const [showBlock, setShowBlock] = useState(false)
+  const [showUnblock, setShowUnblock] = useState(false)
+  const [blockReason, setBlockReason] = useState('')
   const [isActing, setIsActing] = useState(false)
   const [previewDoc, setPreviewDoc] = useState<AdminVerificationDocument | null>(null)
 
@@ -107,7 +112,11 @@ export default function AdminVerificationDetailPage({
       const result = await adminApi.approveVerification(id)
       notify.success(`Negócio aprovado! ID: ${result.businessId}`)
       queryClient.invalidateQueries({ queryKey: ['admin'] })
-      navigate(reviewPath)
+      // A tela NÃO volta para a fila: o revisor acabou de criar um negócio e
+      // precisa ver, no mesmo lugar, a ação de bloqueá-lo. `refetch` traz o
+      // novo estado (APPROVED + `approvedBusinessId` + `approvedBusinessStatus`)
+      // e o painel "Ações" passa a oferecer "Bloquear Negócio".
+      void refetch()
     } catch (e: any) {
       notify.error(getApiErrorMessage(e, 'Erro ao aprovar'))
     } finally {
@@ -149,11 +158,12 @@ export default function AdminVerificationDetailPage({
     }
   }
 
-  const handleBlock = async () => {
+  const handleBlock = async (reason?: string) => {
     if (!id) return
     setIsActing(true)
     try {
-      await adminApi.blockBusiness(id)
+      const trimmed = reason?.trim()
+      await adminApi.blockBusiness(id, trimmed ? { reason: trimmed } : undefined)
       notify.success('Negócio bloqueado.')
       queryClient.invalidateQueries({ queryKey: ['admin'] })
       void queryClient.invalidateQueries({ queryKey: ['admin', 'business-detail', data?.approvedBusinessId] })
@@ -162,6 +172,7 @@ export default function AdminVerificationDetailPage({
       notify.error(getApiErrorMessage(e, 'Erro ao bloquear'))
     } finally {
       setIsActing(false)
+      setShowBlock(false)
     }
   }
 
@@ -178,6 +189,7 @@ export default function AdminVerificationDetailPage({
       notify.error(getApiErrorMessage(e, 'Erro ao desbloquear'))
     } finally {
       setIsActing(false)
+      setShowUnblock(false)
     }
   }
 
@@ -216,7 +228,12 @@ export default function AdminVerificationDetailPage({
   const isApproved = data.status === 'APPROVED'
   const isRejected = data.status === 'REJECTED'
   const isDraft = data.status === 'DRAFT'
-  const isBusinessBlocked = businessQuery.data?.status === 'BLOCKED'
+  // O status do negócio vem da própria revisão (`approvedBusinessStatus`),
+  // que é a única fonte acessível também para o perfil SUPPORT — a rota de
+  // negócios (`/admin/businesses/:id`) é restrita a ADMIN/SUPER_ADMIN.
+  const businessStatus =
+    data.approvedBusinessStatus ?? businessQuery.data?.status ?? null
+  const isBusinessBlocked = businessStatus === 'BLOCKED'
   const canResend = data.attemptCount < 3
 
   return (
@@ -359,18 +376,28 @@ export default function AdminVerificationDetailPage({
                   </>
                 )}
 
-                {!supportMode && isApproved && data.approvedBusinessId && !businessQuery.isPending && !isBusinessBlocked && (
-                  <>
-                    <Button
-                      variant="destructive"
-                      className="w-full"
-                      onClick={handleBlock}
-                      disabled={isActing}
-                    >
-                      <Ban className="mr-2 h-4 w-4" />
-                      Bloquear Negócio
-                    </Button>
-                  </>
+                {isApproved && data.approvedBusinessId && !isBusinessBlocked && (
+                  <Button
+                    variant="destructive"
+                    className="w-full"
+                    onClick={() => setShowBlock(true)}
+                    disabled={isActing}
+                  >
+                    <Ban className="mr-2 h-4 w-4" />
+                    Bloquear Negócio
+                  </Button>
+                )}
+
+                {isApproved && data.approvedBusinessId && isBusinessBlocked && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setShowUnblock(true)}
+                    disabled={isActing}
+                  >
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    Desbloquear Negócio
+                  </Button>
                 )}
 
                 {!supportMode && (isDraft || isRejected) && canResend && (
@@ -385,24 +412,38 @@ export default function AdminVerificationDetailPage({
                   </Button>
                 )}
 
-                {!supportMode && isApproved && data.approvedBusinessId && isBusinessBlocked && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={handleUnblock}
-                    disabled={isActing}
-                  >
-                    <ShieldCheck className="mr-2 h-4 w-4" />
-                    Desbloquear Negócio
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => navigate(reviewPath)}
+                  disabled={isActing}
+                >
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Voltar para a fila
+                </Button>
               </div>
             </Section>
 
-            {!supportMode && data.approvedBusinessId && (
+            {data.approvedBusinessId && (
               <Section title="Negócio Aprovado">
                 <Field label="Business ID" value={data.approvedBusinessId} />
-                <Field label="Status do negócio" value={businessQuery.data?.status ?? 'Carregando…'} />
+                <Field label="Status do negócio" value={businessStatus ?? '—'} />
+                {businessStatus === 'BLOCKED' && data.approvedBusinessBlockedReason && (
+                  <div className="mt-2 rounded-lg border border-border bg-surface p-3 text-sm">
+                    <p className="font-medium text-foreground">Motivo do bloqueio</p>
+                    <p className="mt-1 text-muted-foreground">{data.approvedBusinessBlockedReason}</p>
+                  </div>
+                )}
+
+                {!supportMode && (
+                  <Link
+                    to={`/admin/businesses/${data.approvedBusinessId}`}
+                    className="mt-3 inline-flex items-center text-sm font-medium text-primary hover:underline"
+                  >
+                    Abrir detalhes do negócio
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  </Link>
+                )}
               </Section>
             )}
           </div>
@@ -417,6 +458,28 @@ export default function AdminVerificationDetailPage({
             setRejectComment={setRejectComment}
             onCancel={() => setShowReject(false)}
             onConfirm={handleReject}
+            isActing={isActing}
+          />
+        )}
+
+        {/* Block / unblock modal */}
+        {(showBlock || showUnblock) && (
+          <BlockBusinessModal
+            mode={showBlock ? 'block' : 'unblock'}
+            businessName={data.tradeName || data.legalName || 'este negócio'}
+            reason={blockReason}
+            setReason={setBlockReason}
+            onCancel={() => {
+              setShowBlock(false)
+              setShowUnblock(false)
+            }}
+            onConfirm={() => {
+              if (showBlock) {
+                void handleBlock(blockReason)
+              } else {
+                void handleUnblock()
+              }
+            }}
             isActing={isActing}
           />
         )}

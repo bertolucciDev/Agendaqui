@@ -8,6 +8,8 @@ import {
   type MockAppointmentStatus,
   type MockBusinessVerification,
   type MockMembership,
+  type MockEmployeeCompensation,
+  type MockPayrollPayment,
   type MockService,
   type MockVerificationDocument,
   type MockDb,
@@ -530,6 +532,12 @@ export function handleRequest(
         contentUrl: `mock-doc://${d.id}`,
       })),
       approvedBusinessId: v.approvedBusinessId,
+      approvedBusinessStatus: v.approvedBusinessId
+        ? getDb().businesses.find((b) => b.id === v.approvedBusinessId)?.status ?? null
+        : null,
+      approvedBusinessBlockedReason: v.approvedBusinessId
+        ? getDb().businesses.find((b) => b.id === v.approvedBusinessId)?.blockedReason ?? null
+        : null,
       rejectionReason: v.rejectionReason,
       rejectionComment: v.rejectionComment,
     }))
@@ -602,6 +610,8 @@ export function handleRequest(
         if (!business) throw new ApiError(404, 'Approved business not found')
         if (business.status === 'BLOCKED') throw new ApiError(409, 'Business already blocked')
         business.status = 'BLOCKED'
+        business.blockedReason = body?.reason?.trim() || null
+        business.blockedAt = new Date().toISOString()
         saveDb()
         return ok({ businessId: v.approvedBusinessId || 'biz-mock', status: 'BLOCKED' })
       }
@@ -612,6 +622,8 @@ export function handleRequest(
         const business = getDb().businesses.find((item) => item.id === v.approvedBusinessId)
         if (!business || business.status !== 'BLOCKED') throw new ApiError(409, 'Business not blocked')
         business.status = 'ACTIVE'
+        business.blockedReason = null
+        business.blockedAt = null
         saveDb()
         return ok({ businessId: v.approvedBusinessId || 'biz-mock', status: 'ACTIVE' })
       }
@@ -1084,6 +1096,7 @@ function handleMePos(method: Method, segs: string[], query: URLSearchParams, bod
       totalCents,
       paymentMethod,
       createdAt: now,
+      sellerMembershipId: membership.id,
       seller: { userId: user.id, name: user.name },
       items: lineItems.map(({ product, quantity, subtotalCents }) => ({
         id: nextId('saleitem'), productId: product.id, productName: product.name,
@@ -1108,8 +1121,147 @@ function handleMePos(method: Method, segs: string[], query: URLSearchParams, bod
   throw new ApiError(404, 'Rota do PDV não encontrada no mock.')
 }
 
+function handlePayroll(method: Method, segs: string[], query: URLSearchParams, body: any): MockResponse {
+  const db = getDb()
+  const businessId = segs[1]
+  requireMockBusinessOwner(businessId)
+
+  const periodYear = Number(body?.year ?? query.get('year') ?? new Date().getFullYear())
+  const periodMonth = Number(body?.month ?? query.get('month') ?? new Date().getMonth() + 1)
+  if (!Number.isInteger(periodYear) || periodYear < 2020 || periodYear > 2100 || !Number.isInteger(periodMonth) || periodMonth < 1 || periodMonth > 12) {
+    throw new ApiError(400, 'Período inválido.')
+  }
+
+  const memberships = db.memberships.filter(
+    (membership) => membership.businessId === businessId && ['MANAGER', 'EMPLOYEE'].includes(membership.role),
+  )
+  const membersByUser = new Map<string, { userId: string; name: string; role: 'MANAGER' | 'EMPLOYEE'; position: string; active: boolean; membershipIds: string[] }>()
+  for (const membership of memberships) {
+    const existing = membersByUser.get(membership.userId)
+    if (existing) {
+      existing.membershipIds.push(membership.id)
+      if (membership.role === 'MANAGER') existing.role = 'MANAGER'
+    } else {
+      membersByUser.set(membership.userId, {
+        userId: membership.userId,
+        name: membership.user?.name ?? db.users.find((user) => user.id === membership.userId)?.name ?? 'Funcionário',
+        role: membership.role as 'MANAGER' | 'EMPLOYEE',
+        position: membership.position,
+        active: membership.active,
+        membershipIds: [membership.id],
+      })
+    }
+  }
+
+  const periodKey = `${periodYear}-${String(periodMonth).padStart(2, '0')}`
+  const membershipsById = new Map<string, string>()
+  for (const member of membersByUser.values()) {
+    for (const id of member.membershipIds) membershipsById.set(id, member.userId)
+  }
+  const revenues = new Map([...membersByUser.keys()].map((userId) => [userId, 0]))
+  for (const appointment of db.appointments) {
+    if (appointment.businessId !== businessId || appointment.status !== 'COMPLETED' || !appointment.startsAt.startsWith(periodKey)) continue
+    const userId = appointment.employeeMembershipId ? membershipsById.get(appointment.employeeMembershipId) : undefined
+    if (userId) revenues.set(userId, (revenues.get(userId) ?? 0) + (appointment.priceCents ?? 0))
+  }
+  for (const sale of db.sales) {
+    if (sale.businessId !== businessId || !sale.createdAt.startsWith(periodKey)) continue
+    const userId = sale.sellerMembershipId
+      ? membershipsById.get(sale.sellerMembershipId)
+      : [...membersByUser.values()].find((member) => member.userId === sale.seller.userId)?.userId
+    if (userId) revenues.set(userId, (revenues.get(userId) ?? 0) + sale.totalCents)
+  }
+
+  const configByUser = new Map(db.employeeCompensations.filter((config) => config.businessId === businessId).map((config) => [config.userId, config]))
+  const payments = db.payrollPayments.filter((payment) => payment.businessId === businessId)
+  const rows = [...membersByUser.values()].map((member) => {
+    const config = configByUser.get(member.userId)
+    const monthlySalaryCents = config?.monthlySalaryCents ?? 0
+    const monthlyTargetCents = config?.monthlyTargetCents ?? 0
+    const bonusPercentBps = config?.bonusPercentBps ?? 0
+    const revenueCents = revenues.get(member.userId) ?? 0
+    const bonusCents = Math.round((Math.max(0, revenueCents - monthlyTargetCents) * bonusPercentBps) / 10_000)
+    const payment = payments.find((item) => item.userId === member.userId && item.periodYear === periodYear && item.periodMonth === periodMonth)
+    return {
+      userId: member.userId,
+      name: member.name,
+      role: member.role,
+      position: member.position,
+      active: member.active,
+      compensation: { monthlySalaryCents, monthlyTargetCents, bonusPercent: bonusPercentBps / 100 },
+      revenueCents,
+      bonusCents,
+      totalCents: monthlySalaryCents + bonusCents,
+      payment: payment ? { id: payment.id, method: payment.paymentMethod, paidAt: payment.paidAt } : null,
+    }
+  })
+
+  if (method === 'get' && segs.length === 3) {
+    return ok({ period: { year: periodYear, month: periodMonth }, employees: rows, history: payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt)).slice(0, 50) })
+  }
+
+  if (method === 'put' && segs.length === 6 && segs[3] === 'employees' && segs[5] === 'compensation') {
+    const userId = segs[4]
+    if (!membersByUser.has(userId)) throw new ApiError(404, 'Funcionário ou gerente não encontrado neste negócio.')
+    const monthlySalaryCents = Number(body?.monthlySalaryCents)
+    const monthlyTargetCents = Number(body?.monthlyTargetCents)
+    const bonusPercent = Number(body?.bonusPercent)
+    if (!Number.isSafeInteger(monthlySalaryCents) || monthlySalaryCents < 0 || !Number.isSafeInteger(monthlyTargetCents) || monthlyTargetCents < 0 || !Number.isFinite(bonusPercent) || bonusPercent < 0 || bonusPercent > 100) {
+      throw new ApiError(400, 'Informe salário, meta e percentual de bônus válidos.')
+    }
+    const config: MockEmployeeCompensation = {
+      businessId,
+      userId,
+      monthlySalaryCents,
+      monthlyTargetCents,
+      bonusPercentBps: Math.round(bonusPercent * 100),
+    }
+    const index = db.employeeCompensations.findIndex((item) => item.businessId === businessId && item.userId === userId)
+    if (index >= 0) db.employeeCompensations[index] = config
+    else db.employeeCompensations.push(config)
+    saveDb()
+    return ok(config)
+  }
+
+  if (method === 'post' && segs.length === 4 && segs[3] === 'payments') {
+    const userId = String(body?.userId ?? '')
+    const employee = rows.find((row) => row.userId === userId)
+    if (!employee) throw new ApiError(404, 'Funcionário ou gerente não encontrado neste negócio.')
+    if (employee.payment) throw new ApiError(409, 'Este pagamento do período já foi simulado.')
+    if (employee.totalCents <= 0) throw new ApiError(400, 'Cadastre um salário mensal maior que zero antes de simular o pagamento.')
+    const paymentMethod = body?.paymentMethod
+    if (!['PIX', 'BANK_TRANSFER', 'CASH'].includes(paymentMethod)) throw new ApiError(400, 'Forma de pagamento inválida.')
+    const payment: MockPayrollPayment = {
+      id: nextId('payroll'),
+      businessId,
+      userId,
+      employeeName: employee.name,
+      periodYear,
+      periodMonth,
+      salaryCents: employee.compensation.monthlySalaryCents,
+      targetCents: employee.compensation.monthlyTargetCents,
+      revenueCents: employee.revenueCents,
+      bonusPercentBps: Math.round(employee.compensation.bonusPercent * 100),
+      bonusCents: employee.bonusCents,
+      totalCents: employee.totalCents,
+      paymentMethod,
+      status: 'SIMULATED_PAID',
+      paidAt: new Date().toISOString(),
+    }
+    db.payrollPayments.push(payment)
+    saveDb()
+    return { status: 201, body: payment }
+  }
+
+  throw new ApiError(404, 'Rota da folha de pagamento não encontrada.')
+}
+
 function handleBusinesses(method: Method, segs: string[], query: URLSearchParams, body: any): MockResponse {
   const db = getDb()
+
+  if (segs[2] === 'payroll') {
+    return handlePayroll(method, segs, query, body)
+  }
 
   if (segs.length === 1 && method === 'get') {
     return paginated(db.businesses, query.get('limit') ?? undefined, query.get('offset') ?? undefined)
